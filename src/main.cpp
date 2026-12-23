@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <queue>
@@ -8,16 +9,19 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using Graph = std::map<std::string, std::set<std::string>>;
+constexpr std::string_view test_prefix = "test:";
 
-bool starts_with(const std::string& s, const std::string& prefix) {
+bool starts_with(std::string_view s, std::string_view prefix) {
     return s.compare(0, prefix.size(), prefix) == 0;
 }
 
 bool valid_node(const std::string& node) {
-    for (const std::string prefix : {"file:", "target:", "test:"}) {
+    constexpr std::string_view prefixes[] = {"file:", "target:", test_prefix};
+    for (const auto prefix : prefixes) {
         if (starts_with(node, prefix) && node.size() > prefix.size()) return true;
     }
     return false;
@@ -34,9 +38,10 @@ Graph read_graph(const std::string& filename) {
         ++number;
         std::istringstream row(line);
         std::string from, to, extra;
-        if (!(row >> from) || starts_with(from, "#")) continue;
-        if (!(row >> to) || (row >> extra) || !valid_node(from) ||
-            !valid_node(to) || starts_with(from, "test:") || starts_with(to, "file:")) {
+        row >> std::ws;
+        if (row.eof() || row.peek() == '#') continue;
+        if (!(row >> std::quoted(from) >> std::quoted(to)) || (row >> extra) || !valid_node(from) ||
+            !valid_node(to) || starts_with(from, test_prefix) || starts_with(to, "file:")) {
             throw std::runtime_error("invalid edge at line " + std::to_string(number));
         }
         graph[from].insert(to);
@@ -54,7 +59,7 @@ std::map<std::string, std::string> reachable_tests(const Graph& graph, const std
     while (!pending.empty()) {
         auto node = pending.front();
         pending.pop();
-        if (starts_with(node, "test:")) {
+        if (starts_with(node, test_prefix)) {
             std::vector<std::string> path;
             for (auto n = node; !n.empty(); n = parent.at(n)) path.push_back(n);
             std::reverse(path.begin(), path.end());
@@ -73,30 +78,45 @@ std::map<std::string, std::string> reachable_tests(const Graph& graph, const std
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::cerr << "Usage: buildscope GRAPH CHANGED_FILE [CHANGED_FILE ...]\n";
+    const bool write_list = argc > 1 && std::string(argv[1]) == "--tests-file";
+    const int graph_arg = write_list ? 3 : 1;
+    if (argc < graph_arg + 2) {
+        std::cerr << "Usage: buildscope [--tests-file PATH] GRAPH CHANGED_FILE [CHANGED_FILE ...]\n";
         return 2;
     }
     try {
-        const auto graph = read_graph(argv[1]);
+        const auto graph = read_graph(argv[graph_arg]);
         std::set<std::string> all_tests;
         for (const auto& entry : graph) {
-            if (starts_with(entry.first, "test:")) all_tests.insert(entry.first);
+            if (starts_with(entry.first, test_prefix)) all_tests.insert(entry.first);
         }
         if (all_tests.empty()) throw std::runtime_error("graph has no tests");
         std::map<std::string, std::string> selected;
-        for (int i = 2; i < argc; ++i) {
+        std::string reason;
+        for (int i = graph_arg + 1; i < argc; ++i) {
             const auto path = std::filesystem::path(argv[i]).lexically_normal().generic_string();
             const auto tests = reachable_tests(graph, "file:" + path);
             if (tests.empty()) {
-                std::cout << "mode=full\nreason=no test mapping for " << path << '\n';
-                for (const auto& test : all_tests) std::cout << test << '\n';
-                return 0;
+                reason = "no test mapping for " + path;
+                selected.clear();
+                for (const auto& test : all_tests) selected.emplace(test, "");
+                break;
             }
             selected.insert(tests.begin(), tests.end());
         }
-        std::cout << "mode=selected\n";
-        for (const auto& entry : selected) std::cout << entry.first << '\t' << entry.second << '\n';
+        if (write_list) {
+            std::ofstream out(argv[2]);
+            for (const auto& entry : selected) out << entry.first.substr(test_prefix.size()) << '\n';
+            out.close();
+            if (!out) throw std::runtime_error("cannot write " + std::string(argv[2]));
+        }
+        if (reason.empty()) std::cout << "mode=selected\n";
+        else std::cout << "mode=full\nreason=" << reason << '\n';
+        for (const auto& [test, path] : selected) {
+            std::cout << test;
+            if (!path.empty()) std::cout << '\t' << path;
+            std::cout << '\n';
+        }
     } catch (const std::exception& error) {
         std::cerr << "buildscope: " << error.what() << '\n';
         return 2;

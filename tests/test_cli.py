@@ -56,6 +56,24 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("invalid edge", result.stderr)
 
+    def test_test_list_uses_exact_names_and_handles_full_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "graph.txt"
+            listing = Path(directory) / "chosen.txt"
+            graph.write_text('"file:unit price.cpp" "test:price [USD]"\nfile:tax.cpp test:tax\n')
+            command = [BINARY, "--tests-file", listing, graph, "unit price.cpp"]
+            subprocess.run(command, capture_output=True, check=True)
+            self.assertEqual(listing.read_text(), "price [USD]\n")
+            subprocess.run([*command, "unknown"], capture_output=True, check=True)
+            self.assertEqual(listing.read_text(), "price [USD]\ntax\n")
+
+    def test_unwritable_test_list_is_an_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run([BINARY, "--tests-file", directory, GRAPH, "src/io.cpp"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("cannot write", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

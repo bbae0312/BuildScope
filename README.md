@@ -1,19 +1,62 @@
 # BuildScope
 
-An experiment in selecting tests affected by a code change. BuildScope follows a dependency graph from changed files through build targets to tests and explains why each test was selected.
+BuildScope selects CTest tests for changed files in a CMake project. It prints a dependency path for every selection. If a change has no path to a test, it selects the whole suite.
 
-## Try it
+## Run the example
 
-Requires a C++17 compiler and Python 3. With CMake installed:
+Use a C++17 compiler, Python 3.9+ and CMake with CTest. Running a subset with `--run` requires CTest 3.29+. The Python code uses only the standard library.
 
 ```sh
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/buildscope examples/dependencies.txt include/common.hpp
+python3 tools/select_tests.py -S examples/shop -B build/shop src/pricing.cpp --run
 ```
 
-Alternatively:
+The shop has three tests. Changing the subtotal calculation affects the price test and checkout. The postage test exercises shipping fees independently.
+
+```text
+mode=selected
+test:checkout   file:src/pricing.cpp -> target:pricing -> target:checkout_check -> test:checkout
+test:prices     file:src/pricing.cpp -> target:pricing -> target:price_check -> test:prices
+selected=2/3
+```
+
+Try these from the BuildScope root. Changed paths are relative to the project given by `-S`.
+
+```sh
+python3 tools/select_tests.py -S examples/shop -B build/shop tests/checkout.cpp
+python3 tools/select_tests.py -S examples/shop -B build/shop src/pricing.hpp src/shipping.cpp
+python3 tools/select_tests.py -S examples/shop -B build/shop removed.hpp
+```
+
+The first selects one test. The second reaches all three through known dependencies. The third falls back to the full suite because the header is unknown.
+
+## Use a Git change
+
+```sh
+python3 tools/select_tests.py -S ../project -B build/project --base HEAD --run
+```
+
+`--base REV` compares that commit with the working tree under the source directory, including staged changes, unstaged changes and non-ignored untracked files. Renames include both paths. A clean comparison prints `mode=none` and skips the build. Keep the build directory outside the source tree or ignore it in Git.
+
+For a nonempty change the script configures and builds the project, even when you omit `--run`. Only use it on trusted projects. Add `--run` to execute tests and propagate CTest's exit status. If you built BuildScope elsewhere, pass `--binary path/to/buildscope`.
+
+## How it works
+
+1. Python requests the CMake File API's `codemodel-v2` and reads the targets, listed sources and dependency IDs. It reverses prerequisite edges so a change to a library leads to its consumers.
+2. It matches the first command path in `ctest --show-only=json-v1` to the exact executable artifact. Test names, target names and binary filenames can differ.
+3. The C++ selector walks the graph breadth-first, keeps one path per test and writes a sorted list of test names. CTest reads that list with `--tests-from-file`.
+
+The integration test in `tests/test_cmake.py` adds a one-cent bug to a temporary copy of the shop. With CTest 3.29+, it checks that the selected run and the full run fail on the same two tests. The full suite still runs in BuildScope's CI.
+
+## Limits
+
+- Use a single-configuration generator such as Unix Makefiles or Ninja. Configuration errors, build errors, duplicate test names and an empty test inventory stop the command.
+- A test with an unmapped executable, a script wrapper, explicit test dependencies or required fixtures triggers full selection. CTest still applies its own test settings.
+- The graph covers sources and headers listed on targets. It cannot see every compiler include, runtime file or dynamically loaded library. An unlisted header normally triggers full selection. A partially declared dependency can still lead to missed tests. Compare with full runs before using selection as a CI gate.
+
+## Run the C++ selector by itself
 
 ```sh
 c++ -std=c++17 src/main.cpp -o buildscope
@@ -21,23 +64,4 @@ python3 tests/test_cli.py ./buildscope
 ./buildscope examples/dependencies.txt include/common.hpp
 ```
 
-Example output:
-
-```
-mode=selected
-test:app    file:include/common.hpp -> target:core -> target:app -> test:app
-test:core   file:include/common.hpp -> target:core -> test:core
-```
-
-Each row of the example graph contains a dependency and its dependent. A breadth-first search follows these edges, records a path and avoids revisiting nodes. Paths with no mapped tests trigger a full selection of the tests listed in the supplied graph. An invalid graph returns an error.
-
-## Status
-
-This version uses a small hand-written graph. It does not yet discover CMake dependencies or launch tests from a user's project. Full selection only includes tests declared in the supplied graph.
-
-## Next steps
-
-- [ ] Discover build targets and dependencies from CMake metadata.
-- [ ] Map CTest tests to their targets and select paths from a Git diff.
-- [ ] Check selection against full test runs on real changes, including unknown files and deleted headers.
-- [ ] Record runtime, selected test counts and any missed failures.
+Each line in the graph gives a dependency followed by its dependent. Double-quote a node containing spaces. Pass `--tests-file PATH` before the graph to write the selected test names, one per line. In this mode, full selection covers only tests in the supplied graph.

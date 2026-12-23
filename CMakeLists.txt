@@ -11,4 +11,8 @@ if(BUILD_TESTING)
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.py"
                      "$<TARGET_FILE:buildscope>")
+    add_test(NAME cmake_selection
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cmake.py"
+                     "$<TARGET_FILE:buildscope>")
 endif()
