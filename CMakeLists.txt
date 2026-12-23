@@ -1,0 +1,14 @@
+cmake_minimum_required(VERSION 3.16)
+project(BuildScope LANGUAGES CXX)
+
+add_executable(buildscope src/main.cpp)
+target_compile_features(buildscope PRIVATE cxx_std_17)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME cli_selection
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.py"
+                     "$<TARGET_FILE:buildscope>")
+endif()

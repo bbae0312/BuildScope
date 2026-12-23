@@ -1,0 +1,8 @@
+# dependency dependent
+file:include/common.hpp target:core
+file:src/main.cpp target:app
+file:src/io.cpp target:io
+target:core target:app
+target:core test:core
+target:app test:app
+target:io test:io
