@@ -1,0 +1,236 @@
+{
+  "fixture": "shop-200",
+  "repeat": 5,
+  "platform": "macOS-26.6-arm64-arm-64bit-Mach-O",
+  "ctest": "ctest version 4.5.2",
+  "build_included": false,
+  "scenarios": {
+    "pricing": {
+      "changed_files": [
+        "src/pricing.cpp"
+      ],
+      "total": 200,
+      "selected": 150,
+      "reduction_pct": 25.0,
+      "median_ms": {
+        "selection": 55.17083300219383,
+        "selected_ctest": 272.5056250055786,
+        "selection_plus_ctest": 327.67645800777245,
+        "full_ctest": 363.8340000034077
+      },
+      "samples_ms": [
+        {
+          "selection": 47.87354099971708,
+          "selected_ctest": 314.43854099779855,
+          "selection_plus_ctest": 362.31208199751563,
+          "full_ctest": 688.4623340010876
+        },
+        {
+          "selection": 57.85733299853746,
+          "selected_ctest": 266.4422500092769,
+          "selection_plus_ctest": 324.29958300781436,
+          "full_ctest": 363.8340000034077
+        },
+        {
+          "selection": 53.421708988025784,
+          "selected_ctest": 292.61079199204687,
+          "selection_plus_ctest": 346.03250098007265,
+          "full_ctest": 358.529292003368
+        },
+        {
+          "selection": 55.7612499978859,
+          "selected_ctest": 260.3931250050664,
+          "selection_plus_ctest": 316.1543750029523,
+          "full_ctest": 367.9353329935111
+        },
+        {
+          "selection": 55.17083300219383,
+          "selected_ctest": 272.5056250055786,
+          "selection_plus_ctest": 327.67645800777245,
+          "full_ctest": 355.6290410051588
+        }
+      ],
+      "full_failures": [
+        "checkout.bulk.3",
+        "checkout.cart.3",
+        "prices.3"
+      ],
+      "selected_failures": [
+        "checkout.bulk.3",
+        "checkout.cart.3",
+        "prices.3"
+      ],
+      "missed_failures": [],
+      "extra_failures": []
+    },
+    "shipping": {
+      "changed_files": [
+        "src/shipping.cpp"
+      ],
+      "total": 200,
+      "selected": 150,
+      "reduction_pct": 25.0,
+      "median_ms": {
+        "selection": 56.00999998569023,
+        "selected_ctest": 279.58808399853297,
+        "selection_plus_ctest": 331.63687599881086,
+        "full_ctest": 364.07404199417215
+      },
+      "samples_ms": [
+        {
+          "selection": 48.13508300867397,
+          "selected_ctest": 301.4853329950711,
+          "selection_plus_ctest": 349.62041600374505,
+          "full_ctest": 780.5471250030678
+        },
+        {
+          "selection": 56.655041000340134,
+          "selected_ctest": 243.16437500237953,
+          "selection_plus_ctest": 299.81941600271966,
+          "full_ctest": 364.07404199417215
+        },
+        {
+          "selection": 52.0487920002779,
+          "selected_ctest": 279.58808399853297,
+          "selection_plus_ctest": 331.63687599881086,
+          "full_ctest": 332.98508399457205
+        },
+        {
+          "selection": 56.653540988918394,
+          "selected_ctest": 273.1537500076229,
+          "selection_plus_ctest": 329.80729099654127,
+          "full_ctest": 391.121207998367
+        },
+        {
+          "selection": 56.00999998569023,
+          "selected_ctest": 295.035540999379,
+          "selection_plus_ctest": 351.04554098506924,
+          "full_ctest": 337.0937920117285
+        }
+      ],
+      "full_failures": [
+        "checkout.bulk.50",
+        "postage.50"
+      ],
+      "selected_failures": [
+        "checkout.bulk.50",
+        "postage.50"
+      ],
+      "missed_failures": [],
+      "extra_failures": []
+    },
+    "both": {
+      "changed_files": [
+        "src/pricing.cpp",
+        "src/shipping.cpp"
+      ],
+      "total": 200,
+      "selected": 200,
+      "reduction_pct": 0.0,
+      "median_ms": {
+        "selection": 61.90104199049529,
+        "selected_ctest": 416.82795800443273,
+        "selection_plus_ctest": 481.20370801188983,
+        "full_ctest": 420.4004579951288
+      },
+      "samples_ms": [
+        {
+          "selection": 46.330875004059635,
+          "selected_ctest": 440.8943750022445,
+          "selection_plus_ctest": 487.2252500063041,
+          "full_ctest": 710.5959579930641
+        },
+        {
+          "selection": 61.90104199049529,
+          "selected_ctest": 380.5200409988174,
+          "selection_plus_ctest": 442.4210829893127,
+          "full_ctest": 427.7169160050107
+        },
+        {
+          "selection": 62.159834007616155,
+          "selected_ctest": 429.1257919976488,
+          "selection_plus_ctest": 491.28562600526493,
+          "full_ctest": 377.015374993789
+        },
+        {
+          "selection": 61.415332995238714,
+          "selected_ctest": 351.52549999475013,
+          "selection_plus_ctest": 412.94083298998885,
+          "full_ctest": 420.4004579951288
+        },
+        {
+          "selection": 64.3757500074571,
+          "selected_ctest": 416.82795800443273,
+          "selection_plus_ctest": 481.20370801188983,
+          "full_ctest": 376.66187500872184
+        }
+      ],
+      "full_failures": [
+        "checkout.bulk.3",
+        "checkout.bulk.50",
+        "checkout.cart.3",
+        "postage.50",
+        "prices.3"
+      ],
+      "selected_failures": [
+        "checkout.bulk.3",
+        "checkout.bulk.50",
+        "checkout.cart.3",
+        "postage.50",
+        "prices.3"
+      ],
+      "missed_failures": [],
+      "extra_failures": []
+    },
+    "unmapped": {
+      "changed_files": [
+        "CMakeLists.txt"
+      ],
+      "total": 200,
+      "selected": 200,
+      "reduction_pct": 0.0,
+      "median_ms": {
+        "selection": 50.86487499647774,
+        "selected_ctest": 361.41966699506156,
+        "selection_plus_ctest": 422.7352079906268,
+        "full_ctest": 383.23741700151004
+      },
+      "samples_ms": [
+        {
+          "selection": 47.15900000883266,
+          "selected_ctest": 402.97583299980033,
+          "selection_plus_ctest": 450.134833008633,
+          "full_ctest": 802.7555839944398
+        },
+        {
+          "selection": 60.44554099207744,
+          "selected_ctest": 380.66379200608935,
+          "selection_plus_ctest": 441.1093329981668,
+          "full_ctest": 444.16454200109
+        },
+        {
+          "selection": 61.31554099556524,
+          "selected_ctest": 361.41966699506156,
+          "selection_plus_ctest": 422.7352079906268,
+          "full_ctest": 383.23741700151004
+        },
+        {
+          "selection": 49.71524998836685,
+          "selected_ctest": 350.49062500183936,
+          "selection_plus_ctest": 400.2058749902062,
+          "full_ctest": 351.25845900620334
+        },
+        {
+          "selection": 50.86487499647774,
+          "selected_ctest": 329.47925000917166,
+          "selection_plus_ctest": 380.3441250056494,
+          "full_ctest": 322.0750409964239
+        }
+      ],
+      "full_failures": [],
+      "selected_failures": [],
+      "missed_failures": [],
+      "extra_failures": []
+    }
+  }
+}

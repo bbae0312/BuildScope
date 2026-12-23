@@ -24,14 +24,20 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def configure(source, build):
+def configure(source, build, *, quiet=False):
     api = build / ".cmake/api/v1"
     query = api / "query/codemodel-v2"
     query.parent.mkdir(parents=True, exist_ok=True)
     query.touch()
-    subprocess.run(["cmake", "-S", source, "-B", build], check=True, stdout=sys.stderr)
+    output = subprocess.DEVNULL if quiet else sys.stderr
+    subprocess.run(["cmake", "-S", source, "-B", build], check=True, stdout=output)
+    # CTest can omit the command for executables that have not been built yet.
+    subprocess.run(["cmake", "--build", build], check=True, stdout=output)
+    return read_targets(build)
 
-    reply = api / "reply"
+
+def read_targets(build):
+    reply = build / ".cmake/api/v1/reply"
     index = max(reply.glob("index-*.json"), default=None)
     if not index:
         raise ValueError("CMake did not produce a File API index")
@@ -39,9 +45,11 @@ def configure(source, build):
     configs = model["configurations"]
     if len(configs) != 1:
         raise ValueError("use a single-configuration generator such as Ninja or Unix Makefiles")
-    # CTest can omit the command for executables that have not been built yet.
-    subprocess.run(["cmake", "--build", build], check=True, stdout=sys.stderr)
     return [read_json(reply / item["jsonFile"]) for item in configs[0]["targets"]]
+
+
+def read_tests(build):
+    return json.loads(subprocess.check_output(["ctest", "--show-only=json-v1"], cwd=build))["tests"]
 
 
 def target_graph(source, build, targets):
@@ -74,7 +82,7 @@ def quote(node):
     return '"' + node.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def select(binary, paths, edges, executables, tests, listing):
+def select(binary, paths, edges, executables, tests, listing, *, quiet=False):
     names = [test["name"] for test in tests]
     if not names:
         raise ValueError("CTest reported no tests")
@@ -90,10 +98,11 @@ def select(binary, paths, edges, executables, tests, listing):
         properties = {p["name"] for p in test.get("properties", [])}
         if len(owners) != 1 or "DEPENDS" in properties or "FIXTURES_REQUIRED" in properties:
             # Never drop a script, missing executable or dependent test from the inventory.
-            print("mode=full")
-            print("reason=cannot safely map test " + test["name"])
-            for name in sorted(names):
-                print("test:" + name)
+            if not quiet:
+                print("mode=full")
+                print("reason=cannot safely map test " + test["name"])
+                for name in sorted(names):
+                    print("test:" + name)
             return names
         edges.add((next(iter(owners)), "test:" + test["name"]))
 
@@ -101,7 +110,8 @@ def select(binary, paths, edges, executables, tests, listing):
     with graph.open("w", encoding="utf-8") as stream:
         for start, end in sorted(edges):
             stream.write(f"{quote(start)} {quote(end)}\n")
-    subprocess.run([binary, "--tests-file", listing, graph, *paths], check=True)
+    subprocess.run([binary, "--tests-file", listing, graph, *paths], check=True,
+                   stdout=subprocess.DEVNULL if quiet else None)
     selected = listing.read_text(encoding="utf-8").rstrip("\n").split("\n")
     if not selected or not set(selected).issubset(names):
         raise ValueError("invalid BuildScope test list")
@@ -138,7 +148,7 @@ def main():
         validate_name(path)
     targets = configure(source, build)
     edges, executables = target_graph(source, build, targets)
-    tests = json.loads(subprocess.check_output(["ctest", "--show-only=json-v1"], cwd=build))["tests"]
+    tests = read_tests(build)
     with tempfile.TemporaryDirectory() as directory:
         listing = Path(directory) / "tests.txt"
         chosen = select(args.binary.resolve(), paths, edges, executables, tests, listing)

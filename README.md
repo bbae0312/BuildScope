@@ -50,6 +50,20 @@ For a nonempty change the script configures and builds the project, even when yo
 
 The integration test in `tests/test_cmake.py` adds a one-cent bug to a temporary copy of the shop. With CTest 3.29+, it checks that the selected run and the full run fail on the same two tests. The full suite still runs in BuildScope's CI.
 
+## Measure selection on the shop example
+
+Build the selector first. With Git and CMake/CTest 3.29+ installed, run
+
+```sh
+python3 tools/benchmark.py --repeat 3 --out build/benchmark.json
+```
+
+The benchmark copies the shop libraries into a temporary Git repository. It checks 200 passing cases before changing the price for orders of three, moving the free-shipping boundary by one cent, combining both edits and finally changing only a CMake comment. Each scenario starts from the same sources. The 200 cases use three executables with different inputs.
+
+Each trial runs the selected tests and the full suite serially on the same build, alternating their order. The JSON report contains raw times and medians in milliseconds. Selection includes Git, CMake metadata reads, CTest discovery and the C++ selector. Both paths exclude configuration and compilation. Compare `selection_plus_ctest` with `full_ctest` to see whether the saved tests cover the cost of choosing them.
+
+A seeded failure is expected. The benchmark compares failing test names, reports missing or extra failures and exits nonzero on disagreement. An unexpected test inventory or inconsistent repetitions invalidate the run. This synthetic example exercises selection behavior. Use representative project changes to estimate CI savings.
+
 ## Limits
 
 - Use a single-configuration generator such as Unix Makefiles or Ninja. Configuration errors, build errors, duplicate test names and an empty test inventory stop the command.
