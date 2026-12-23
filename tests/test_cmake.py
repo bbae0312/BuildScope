@@ -1,0 +1,108 @@
+"""End-to-end checks against real CMake metadata, Git changes and CTest runs."""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = Path(sys.argv.pop(1)).resolve()
+CAN_RUN_SUBSET = b"--tests-from-file" in subprocess.check_output(["ctest", "--help"])
+
+
+class CMakeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.source = Path(tmp.name) / "shop project"
+        self.build = Path(tmp.name) / "shop build"
+        shutil.copytree(ROOT / "examples/shop", self.source)
+
+    def select(self, *changes, success=True):
+        result = subprocess.run(
+            [sys.executable, ROOT / "tools/select_tests.py", "--binary", BINARY,
+             "-S", self.source, "-B", self.build, *changes],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.source, check=True, capture_output=True)
+
+    def snapshot(self):
+        if not shutil.which("git"):
+            self.skipTest("Git unavailable")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-qm", "shop baseline")
+
+    def test_declared_header_reaches_both_consumers(self):
+        output = self.select("src/pricing.hpp").stdout
+        self.assertIn("file:src/pricing.hpp -> target:pricing -> target:checkout_check -> test:checkout", output)
+        self.assertIn("test:prices", output)
+        self.assertNotIn("test:postage", output)
+        self.assertIn("selected=2/3", output)
+
+    def test_artifact_name_and_source_with_spaces(self):
+        (self.source / "tests/price.cpp").rename(self.source / "tests/unit price.cpp")
+        cmake = self.source / "CMakeLists.txt"
+        cmake.write_text(cmake.read_text().replace("tests/price.cpp", '"tests/unit price.cpp"')
+                         + "\nset_target_properties(price_check PROPERTIES OUTPUT_NAME cashier)\n")
+        output = self.select("tests/unit price.cpp").stdout
+        self.assertIn("target:price_check -> test:prices", output)
+        self.assertIn("selected=1/3", output)
+
+    def test_unmapped_wrapper_keeps_the_entire_suite(self):
+        with (self.source / "CMakeLists.txt").open("a") as file:
+            file.write('\nadd_test(NAME script COMMAND "${CMAKE_COMMAND}" -E true)\n')
+        output = self.select("tests/checkout.cpp", "--run").stdout
+        self.assertIn("mode=full", output)
+        self.assertIn("test:script", output)
+        self.assertIn("selected=4/4", output)
+        self.assertRegex(output, r"Start\s+\d+: script")
+
+    def test_git_rename_includes_deleted_path(self):
+        (self.source / "obsolete.hpp").write_text("// old header\n")
+        self.snapshot()
+        self.assertIn("mode=none", self.select("--base", "HEAD").stdout)
+        self.git("mv", "obsolete.hpp", "z.hpp")
+        output = self.select("--base", "HEAD").stdout
+        self.assertIn("no test mapping for obsolete.hpp", output)
+        self.assertIn("selected=3/3", output)
+
+    def test_git_untracked_file_forces_full_selection(self):
+        self.snapshot()
+        (self.source / "new data.txt").touch()
+        result = self.select("--base", "HEAD")
+        self.assertIn("no test mapping for new data.txt", result.stdout)
+        self.assertIn("selected=3/3", result.stdout)
+
+    def test_pricing_regression_matches_full_run(self):
+        self.snapshot()
+        price = self.source / "src/pricing.cpp"
+        price.write_text(price.read_text().replace("unit_cents * quantity", "unit_cents * quantity + 1"))
+        selected = self.select("--base", "HEAD", "--run", success=False)
+        self.assertIn("selected=2/3", selected.stdout)
+        if not CAN_RUN_SUBSET:
+            self.assertIn("CTest 3.29", selected.stderr)
+            return
+        self.assertNotIn("postage", selected.stdout)
+
+        def failed_tests():
+            log = self.build / "Testing/Temporary/LastTestsFailed.log"
+            return {line.split(":", 1)[1] for line in log.read_text().splitlines()}
+
+        failures = failed_tests()
+        self.assertEqual(failures, {"prices", "checkout"})
+        full = subprocess.run(["ctest", "--output-on-failure"], cwd=self.build,
+                              capture_output=True, text=True)
+        self.assertIn("postage", full.stdout)
+        self.assertEqual(selected.returncode, full.returncode)
+        self.assertEqual(failed_tests(), failures)
+
+
+if __name__ == "__main__":
+    unittest.main()
