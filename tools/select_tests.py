@@ -73,8 +73,8 @@ def target_graph(source, build, targets):
                 executables.setdefault(path, set()).add(node)
     try:
         edges.update(compiler_edges(source, build, targets))
-    except (DependencyError, OSError, UnicodeError):
-        # Incomplete dependency information: force full selection.
+    except (DependencyError, OSError, UnicodeError) as error:
+        print(f"Compiler dependency fallback: {error}", file=sys.stderr)
         edges.clear()
 
     return edges, executables

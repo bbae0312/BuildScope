@@ -26,6 +26,7 @@ class CMakeTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        print(result.stderr, file=sys.stderr)
         return result
 
     def git(self, *args):
