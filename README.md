@@ -79,3 +79,43 @@ python3 tests/test_cli.py ./buildscope
 ```
 
 Each line in the graph gives a dependency followed by its dependent. Double-quote a node containing spaces. Pass `--tests-file PATH` before the graph to write the selected test names, one per line. In this mode, full selection covers only tests in the supplied graph.
+
+## v2: Compiler dependencies and graph optimization
+
+- Compiler-generated header dependencies from CMake Unix Makefiles.
+- Integer node IDs and vector-based adjacency lists.
+- Multi-source BFS with shortest dependency explanations.
+- Reverse reachability checks for conservative full-suite fallback.
+
+### Graph benchmark
+
+Synthetic graphs with highly overlapping dependencies,
+compiled with C++17 and `-O3` on macOS ARM64.
+
+| Modules | Changed files | v1 | v2 | Speedup |
+|---:|---:|---:|---:|---:|
+| 10,000 | 100 | 179.83 ms | 9.40 ms | 19.13x |
+| 50,000 | 100 | 956.33 ms | 27.04 ms | 35.36x |
+| 100,000 | 100 | 1956.02 ms | 44.30 ms | 44.15x |
+
+All nine benchmark scenarios produced identical test selections.
+Results are medians of five timed runs, including graph loading
+and output generation.
+
+### CTest benchmark
+
+The 200-test synthetic fixture missed none of the seeded failures
+across four change scenarios. Selective runs reduced the test
+count by 25% for pricing and shipping changes.
+
+Selection overhead can make full-suite scenarios slower.
+
+### Limitations
+
+Compiler dependency collection currently supports Unix Makefiles
+with GCC-style dependency metadata. Missing or unsupported
+metadata triggers conservative full-suite selection.
+
+The benchmarks use synthetic workloads and do not establish
+production CI speedups or general regression-detection guarantees.
+Runtime dependencies and stale metadata remain limitations.

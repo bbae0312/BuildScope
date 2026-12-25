@@ -15,6 +15,9 @@ if(BUILD_TESTING)
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cmake.py"
                      "$<TARGET_FILE:buildscope>")
+    add_test(NAME compiler_dependencies
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_compiler_deps.py")
     add_test(NAME selection_benchmark
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark.py"

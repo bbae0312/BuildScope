@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from compiler_deps import compiler_edges, DependencyError
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -69,6 +71,12 @@ def target_graph(source, build, targets):
             for artifact in target.get("artifacts", []):
                 path = (build / artifact["path"]).resolve()
                 executables.setdefault(path, set()).add(node)
+    try:
+        edges.update(compiler_edges(source, build, targets))
+    except (DependencyError, OSError, UnicodeError):
+        # Incomplete dependency information: force full selection.
+        edges.clear()
+
     return edges, executables
 
 

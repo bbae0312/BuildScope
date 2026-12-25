@@ -11,8 +11,56 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <unordered_map>
+#include <limits>
 
-using Graph = std::map<std::string, std::set<std::string>>;
+using NodeId = std::size_t;
+constexpr NodeId invalid_id = std::numeric_limits<NodeId>::max();
+
+struct Graph {
+    std::unordered_map<std::string, NodeId> ids;
+    std::vector<std::string> names;
+    std::vector<std::vector<NodeId>> forward;
+    std::vector<std::vector<NodeId>> reverse;
+
+    NodeId intern(const std::string& name) {
+        auto found = ids.find(name);
+        if (found != ids.end()) return found->second;
+
+        NodeId id = names.size();
+        ids.emplace(name, id);
+        names.push_back(name);
+        forward.emplace_back();
+        reverse.emplace_back();
+        return id;
+    }
+
+    void add_edge(const std::string& from, const std::string& to) {
+        NodeId a = intern(from);
+        NodeId b = intern(to);
+        forward[a].push_back(b);
+        reverse[b].push_back(a);
+    }
+
+    void finalize() {
+        for (auto& neighbors : forward) {
+            std::sort(neighbors.begin(), neighbors.end(),
+                [this](NodeId a, NodeId b) {
+                    return names[a] < names[b];
+                });
+            neighbors.erase(
+                std::unique(neighbors.begin(), neighbors.end()),
+                neighbors.end());
+        }
+
+        for (auto& neighbors : reverse) {
+            std::sort(neighbors.begin(), neighbors.end());
+            neighbors.erase(
+                std::unique(neighbors.begin(), neighbors.end()),
+                neighbors.end());
+        }
+    }
+};
 constexpr std::string_view test_prefix = "test:";
 
 bool starts_with(std::string_view s, std::string_view prefix) {
@@ -44,36 +92,84 @@ Graph read_graph(const std::string& filename) {
             !valid_node(to) || starts_with(from, test_prefix) || starts_with(to, "file:")) {
             throw std::runtime_error("invalid edge at line " + std::to_string(number));
         }
-        graph[from].insert(to);
-        graph.try_emplace(to);
+        graph.add_edge(from, to);
     }
+    graph.finalize();
     return graph;
 }
 
-std::map<std::string, std::string> reachable_tests(const Graph& graph, const std::string& start) {
-    std::map<std::string, std::string> parent, tests;
-    if (graph.count(start) == 0) return tests;
-    std::queue<std::string> pending;
-    pending.push(start);
-    parent[start] = "";
-    while (!pending.empty()) {
-        auto node = pending.front();
-        pending.pop();
-        if (starts_with(node, test_prefix)) {
-            std::vector<std::string> path;
-            for (auto n = node; !n.empty(); n = parent.at(n)) path.push_back(n);
-            std::reverse(path.begin(), path.end());
-            std::string reason;
-            for (const auto& item : path) {
-                if (!reason.empty()) reason += " -> ";
-                reason += item;
-            }
-            tests[node] = reason;
-        }
-        for (const auto& next : graph.at(node)) {
-            if (parent.emplace(next, node).second) pending.push(next);
+std::vector<bool> can_reach_test(const Graph& graph) {
+    std::vector<bool> reachable(graph.names.size(), false);
+    std::queue<NodeId> pending;
+
+    for (NodeId id = 0; id < graph.names.size(); ++id) {
+        if (starts_with(graph.names[id], test_prefix)) {
+            reachable[id] = true;
+            pending.push(id);
         }
     }
+
+    while (!pending.empty()) {
+        NodeId node = pending.front();
+        pending.pop();
+
+        for (NodeId previous : graph.reverse[node]) {
+            if (!reachable[previous]) {
+                reachable[previous] = true;
+                pending.push(previous);
+            }
+        }
+    }
+
+    return reachable;
+}
+
+std::map<std::string, std::string> reachable_tests(
+    const Graph& graph,
+    const std::vector<NodeId>& sources
+) {
+    std::vector<NodeId> parent(graph.names.size(), invalid_id);
+    std::queue<NodeId> pending;
+    std::map<std::string, std::string> tests;
+
+    for (NodeId source : sources) {
+        if (parent[source] == invalid_id) {
+            parent[source] = source;
+            pending.push(source);
+        }
+    }
+
+    while (!pending.empty()) {
+        NodeId node = pending.front();
+        pending.pop();
+
+        if (starts_with(graph.names[node], test_prefix)) {
+            std::vector<NodeId> path;
+
+            for (NodeId current = node;; current = parent[current]) {
+                path.push_back(current);
+                if (parent[current] == current) break;
+            }
+
+            std::reverse(path.begin(), path.end());
+
+            std::string reason;
+            for (NodeId id : path) {
+                if (!reason.empty()) reason += " -> ";
+                reason += graph.names[id];
+            }
+
+            tests.emplace(graph.names[node], reason);
+        }
+
+        for (NodeId next : graph.forward[node]) {
+            if (parent[next] == invalid_id) {
+                parent[next] = node;
+                pending.push(next);
+            }
+        }
+    }
+
     return tests;
 }
 
@@ -87,23 +183,45 @@ int main(int argc, char** argv) {
     try {
         const auto graph = read_graph(argv[graph_arg]);
         std::set<std::string> all_tests;
-        for (const auto& entry : graph) {
-            if (starts_with(entry.first, test_prefix)) all_tests.insert(entry.first);
+
+        for (const auto& name : graph.names) {
+            if (starts_with(name, test_prefix)) {
+                all_tests.insert(name);
+            }
         }
-        if (all_tests.empty()) throw std::runtime_error("graph has no tests");
+
+        if (all_tests.empty()) {
+            throw std::runtime_error("graph has no tests");
+        }
+
+        const auto reachable = can_reach_test(graph);
+        std::vector<NodeId> sources;
         std::map<std::string, std::string> selected;
         std::string reason;
+
         for (int i = graph_arg + 1; i < argc; ++i) {
-            const auto path = std::filesystem::path(argv[i]).lexically_normal().generic_string();
-            const auto tests = reachable_tests(graph, "file:" + path);
-            if (tests.empty()) {
+            const auto path = std::filesystem::path(argv[i])
+                .lexically_normal().generic_string();
+
+            auto found = graph.ids.find("file:" + path);
+
+            if (found == graph.ids.end() ||
+                !reachable[found->second]) {
                 reason = "no test mapping for " + path;
-                selected.clear();
-                for (const auto& test : all_tests) selected.emplace(test, "");
                 break;
             }
-            selected.insert(tests.begin(), tests.end());
+
+            sources.push_back(found->second);
         }
+
+        if (reason.empty()) {
+            selected = reachable_tests(graph, sources);
+        } else {
+            for (const auto& test : all_tests) {
+                selected.emplace(test, "");
+            }
+        }
+
         if (write_list) {
             std::ofstream out(argv[2]);
             for (const auto& entry : selected) out << entry.first.substr(test_prefix.size()) << '\n';

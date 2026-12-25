@@ -48,6 +48,59 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(mode, "mode=full")
             self.assertEqual(tests, {"test:one"})
 
+
+    def test_mixed_mapped_and_disconnected_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "graph.txt"
+            graph.write_text(
+                "file:x target:a\n"
+                "target:a test:one\n"
+                "file:y target:b\n"
+                "file:z test:two\n"
+            )
+            mode, tests, output = self.run_tool(
+                "x", "y", graph=graph
+            )
+            self.assertEqual(mode, "mode=full")
+            self.assertEqual(tests, {"test:one", "test:two"})
+            self.assertIn("no test mapping for y", output)
+
+    def test_multi_source_shortest_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "graph.txt"
+            graph.write_text(
+                "file:x target:a\n"
+                "target:a target:b\n"
+                "target:b test:one\n"
+                "file:y target:b\n"
+            )
+            mode, tests, output = self.run_tool(
+                "x", "y", graph=graph
+            )
+            self.assertEqual(mode, "mode=selected")
+            self.assertEqual(tests, {"test:one"})
+            self.assertIn(
+                "file:y -> target:b -> test:one", output
+            )
+
+    def test_duplicate_edges_and_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "graph.txt"
+            graph.write_text(
+                "file:x target:a\n"
+                "file:x target:a\n"
+                "target:a test:one\n"
+                "target:a test:one\n"
+            )
+            mode, tests, output = self.run_tool(
+                "x", "x", graph=graph
+            )
+            self.assertEqual(mode, "mode=selected")
+            self.assertEqual(tests, {"test:one"})
+            self.assertEqual(
+                output.count("test:one\t"), 1
+            )
+
     def test_invalid_graph_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             graph = Path(directory) / "graph.txt"
