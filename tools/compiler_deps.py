@@ -95,7 +95,13 @@ def compiler_edges(source, build, targets):
         entries = re.findall(r'"([^"\\]*)"', match.group(1))
 
         if len(entries) != len(compiled) * 4:
-            raise DependencyError("Incomplete compiler metadata")
+            raise DependencyError(
+                f"Incomplete compiler metadata: "
+                f"target={target['name']}, "
+                f"expected={len(compiled) * 4}, "
+                f"actual={len(entries)}, "
+                f"raw={match.group(1)!r}"
+            )
 
         covered = set()
 
