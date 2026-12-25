@@ -26,6 +26,7 @@ class CMakeTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        print(result.stderr, file=sys.stderr)
         return result
 
     def git(self, *args):
@@ -39,9 +40,63 @@ class CMakeTests(unittest.TestCase):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                  "-c", "commit.gpgsign=false", "commit", "-qm", "shop baseline")
 
+
+    def test_unlisted_header_dependency(self):
+        header = self.source / "src/hidden.hpp"
+        header.write_text("#pragma once\n")
+
+        pricing = self.source / "src/pricing.cpp"
+        pricing.write_text(
+            '#include "hidden.hpp"\n' + pricing.read_text()
+        )
+
+        output = self.select("src/hidden.hpp").stdout
+
+        self.assertIn("mode=selected", output)
+        self.assertIn("test:prices", output)
+        self.assertIn("test:checkout", output)
+        self.assertNotIn("test:postage", output)
+        self.assertIn("selected=2/3", output)
+
+
+    def test_missing_compiler_metadata_forces_full_selection(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import select_tests as scope
+
+        targets = scope.configure(
+            self.source, self.build, quiet=True
+        )
+
+        depfiles = list(self.build.rglob("*.o.d"))
+        self.assertTrue(depfiles)
+        depfiles[0].unlink()
+
+        edges, executables = scope.target_graph(
+            self.source, self.build, targets
+        )
+
+        self.assertEqual(edges, set())
+
+        listing = self.build / "selected.txt"
+
+        selected = scope.select(
+            BINARY,
+            ["src/pricing.cpp"],
+            edges,
+            executables,
+            scope.read_tests(self.build),
+            listing,
+            quiet=True,
+        )
+
+        self.assertEqual(
+            set(selected),
+            {"prices", "checkout", "postage"},
+        )
+
     def test_declared_header_reaches_both_consumers(self):
         output = self.select("src/pricing.hpp").stdout
-        self.assertIn("file:src/pricing.hpp -> target:pricing -> target:checkout_check -> test:checkout", output)
+        self.assertIn("file:src/pricing.hpp -> target:checkout_check -> test:checkout", output)
         self.assertIn("test:prices", output)
         self.assertNotIn("test:postage", output)
         self.assertIn("selected=2/3", output)
