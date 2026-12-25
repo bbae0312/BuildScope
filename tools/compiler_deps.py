@@ -50,6 +50,32 @@ def parse_depfile(text):
     return tokens
 
 
+def parse_compile_entries(raw):
+    """Separate translation units from CMake link dependency records."""
+    entries = re.findall(r'"([^"\\\\]*)"', raw)
+    remainder = re.sub(r'"([^"\\\\]*)"', "", raw)
+
+    if remainder.strip() or len(entries) % 4:
+        raise DependencyError("Malformed compiler metadata")
+
+    compiled = []
+
+    for index in range(0, len(entries), 4):
+        original, obj, kind, depfile = entries[index:index + 4]
+
+        if not original:
+            if kind == "gcc" and obj and Path(depfile).name == "link.d":
+                continue
+            raise DependencyError("Unsupported non-compile dependency")
+
+        if not obj or not depfile or kind != "gcc":
+            raise DependencyError("Unsupported compiler dependency")
+
+        compiled.append((original, obj, kind, depfile))
+
+    return compiled
+
+
 def compiler_edges(source, build, targets):
     """Map compiler-discovered project files to owning targets."""
     source = source.resolve()
@@ -92,21 +118,16 @@ def compiler_edges(source, build, targets):
         if not match:
             raise DependencyError("Missing compiler dependency entries")
 
-        entries = re.findall(r'"([^"\\]*)"', match.group(1))
+        entries = parse_compile_entries(match.group(1))
 
-        if len(entries) != len(compiled) * 4:
+        if len(entries) != len(compiled):
             raise DependencyError(
-                f"Incomplete compiler metadata: "
-                f"target={target['name']}, "
-                f"expected={len(compiled) * 4}, "
-                f"actual={len(entries)}, "
-                f"raw={match.group(1)!r}"
+                f"Incomplete compiler metadata: {target['name']}"
             )
 
         covered = set()
 
-        for index in range(0, len(entries), 4):
-            original, obj, kind, depfile = entries[index:index + 4]
+        for original, obj, kind, depfile in entries:
 
             if kind != "gcc":
                 raise DependencyError("Unsupported dependency format")
