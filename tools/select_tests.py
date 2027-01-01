@@ -94,7 +94,8 @@ def select(binary, paths, edges, executables, tests, listing, *, quiet=False):
     names = [test["name"] for test in tests]
     if not names:
         raise ValueError("CTest reported no tests")
-    if len(set(names)) != len(names):
+    inventory = set(names)
+    if len(inventory) != len(names):
         raise ValueError("CTest names must be unique")
     for name in names:
         validate_name(name)
@@ -103,16 +104,26 @@ def select(binary, paths, edges, executables, tests, listing, *, quiet=False):
         owners = set()
         if command and Path(command[0]).is_absolute():
             owners = executables.get(Path(command[0]).resolve(), set())
-        properties = {p["name"] for p in test.get("properties", [])}
-        if len(owners) != 1 or "DEPENDS" in properties or "FIXTURES_REQUIRED" in properties:
-            # Never drop a script, missing executable or dependent test from the inventory.
+        properties = {p["name"]: p.get("value") for p in test.get("properties", [])}
+        deps = properties.get("DEPENDS", [])
+        known_deps = isinstance(deps, list) and all(
+            isinstance(dep, str) and dep in inventory for dep in deps
+        )
+        if len(owners) != 1 or not known_deps or "FIXTURES_REQUIRED" in properties:
+            # Ambiguous commands, unknown prerequisites and fixtures need the full suite.
             if not quiet:
                 print("mode=full")
                 print("reason=cannot safely map test " + test["name"])
                 for name in sorted(names):
                     print("test:" + name)
             return names
-        edges.add((next(iter(owners)), "test:" + test["name"]))
+        node = "test:" + test["name"]
+        edges.add((next(iter(owners)), node))
+        # Selecting a consumer should pull in its prerequisites. A changed
+        # prerequisite should also exercise every consumer. CTest owns order.
+        for dep in deps:
+            edges.add((node, "test:" + dep))
+            edges.add(("test:" + dep, node))
 
     graph = listing.with_name("graph.txt")
     with graph.open("w", encoding="utf-8") as stream:

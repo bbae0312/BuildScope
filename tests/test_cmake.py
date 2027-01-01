@@ -119,6 +119,41 @@ class CMakeTests(unittest.TestCase):
         self.assertIn("selected=4/4", output)
         self.assertRegex(output, r"Start\s+\d+: script")
 
+    def test_depends_selects_connected_tests_in_either_direction(self):
+        with (self.source / "CMakeLists.txt").open("a") as file:
+            file.write('\nset_tests_properties(checkout PROPERTIES DEPENDS prices)\n')
+        for path in ("tests/price.cpp", "tests/checkout.cpp"):
+            with self.subTest(path=path):
+                output = self.select(path).stdout
+                self.assertIn("mode=selected", output)
+                self.assertIn("test:prices", output)
+                self.assertIn("test:checkout", output)
+                self.assertNotIn("test:postage", output)
+                self.assertIn("selected=2/3", output)
+        if CAN_RUN_SUBSET:
+            output = self.select("tests/checkout.cpp", "--run").stdout
+            self.assertRegex(output, r"(?s)Start\s+\d+: prices.*Start\s+\d+: checkout")
+            self.assertNotIn("postage", output)
+
+    def test_transitive_depends_keeps_unrelated_test_out(self):
+        with (self.source / "CMakeLists.txt").open("a") as file:
+            file.write("""
+add_test(NAME receipt COMMAND checkout_check)
+set_tests_properties(receipt PROPERTIES DEPENDS prices)
+set_tests_properties(prices PROPERTIES DEPENDS postage)
+""")
+        output = self.select("tests/shipping.cpp").stdout
+        self.assertIn("test:postage -> test:prices -> test:receipt", output)
+        self.assertNotIn("test:checkout", output)
+        self.assertIn("selected=3/4", output)
+
+    def test_unknown_prerequisite_keeps_full_suite(self):
+        with (self.source / "CMakeLists.txt").open("a") as file:
+            file.write('\nset_tests_properties(prices PROPERTIES DEPENDS missing)\n')
+        output = self.select("tests/shipping.cpp").stdout
+        self.assertIn("mode=full", output)
+        self.assertIn("selected=3/3", output)
+
     def test_git_rename_includes_deleted_path(self):
         (self.source / "obsolete.hpp").write_text("// old header\n")
         self.snapshot()

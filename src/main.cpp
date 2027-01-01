@@ -89,7 +89,8 @@ Graph read_graph(const std::string& filename) {
         row >> std::ws;
         if (row.eof() || row.peek() == '#') continue;
         if (!(row >> std::quoted(from) >> std::quoted(to)) || (row >> extra) || !valid_node(from) ||
-            !valid_node(to) || starts_with(from, test_prefix) || starts_with(to, "file:")) {
+            !valid_node(to) || starts_with(to, "file:") ||
+            (starts_with(from, test_prefix) && !starts_with(to, test_prefix))) {
             throw std::runtime_error("invalid edge at line " + std::to_string(number));
         }
         graph.add_edge(from, to);
