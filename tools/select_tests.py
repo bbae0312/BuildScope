@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from compiler_deps import compiler_edges, DependencyError
+from shards import plan_shards
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -154,13 +155,27 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "build/buildscope")
     parser.add_argument("--base", help="compare this Git revision to the working tree")
     parser.add_argument("--run", action="store_true", help="also execute the selected tests")
+    parser.add_argument("--shard-plan", type=Path, help="write a JSON plan for CI workers")
+    parser.add_argument("--shards", type=int, help="number of workers, defaults to 2")
+    parser.add_argument("--durations", type=Path, help="JSON map of test names to milliseconds")
     parser.add_argument("files", nargs="*", help="changed paths relative to the source directory")
     args = parser.parse_args()
     if bool(args.files) == (args.base is not None):
         parser.error("specify changed files or --base REV")
+    if not args.shard_plan and (args.shards is not None or args.durations):
+        parser.error("--shards and --durations require --shard-plan")
+
+    def write_plan(chosen, tests):
+        if args.shard_plan:
+            durations = read_json(args.durations) if args.durations else {}
+            count = 2 if args.shards is None else args.shards
+            plan = plan_shards(chosen, tests, count, durations)
+            args.shard_plan.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+
     source, build = args.source.resolve(), args.build.resolve()
     paths = args.files or changed_files(source, args.base)
     if not paths:
+        write_plan([], [])
         print("mode=none\nreason=no changes")
         return 0
     for path in paths:
@@ -172,6 +187,7 @@ def main():
         listing = Path(directory) / "tests.txt"
         chosen = select(args.binary.resolve(), paths, edges, executables, tests, listing)
         print(f"selected={len(chosen)}/{len(tests)}", flush=True)
+        write_plan(chosen, tests)
         if args.run:
             return run_ctest(build, listing if len(chosen) < len(tests) else None)
     return 0
