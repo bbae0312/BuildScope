@@ -32,6 +32,22 @@ python3 tools/select_tests.py -S examples/shop -B build/shop removed.hpp
 
 The first selects one test. The second reaches all three through known dependencies. The third falls back to the full suite because the header is unknown.
 
+## CTest prerequisites
+
+BuildScope keeps tests linked by a CTest `DEPENDS` property together.
+For example, add this line to the shop's `CMakeLists.txt` before running the example.
+
+```cmake
+set_tests_properties(checkout PROPERTIES DEPENDS prices)
+```
+
+A change to `tests/checkout.cpp` now selects both `prices` and `checkout`.
+A change to `tests/price.cpp` also selects both. Postage stays out.
+The selector adds two directed edges per relationship so the existing
+breadth-first search visits the entire connected group, including indirect
+prerequisites. The printed path explains inclusion. CTest handles execution
+order. A shared prerequisite can grow the selected group.
+
 ## Use a Git change
 
 ```sh
@@ -67,7 +83,7 @@ A seeded failure is expected. The benchmark compares failing test names, reports
 ## Limits
 
 - Use a single-configuration generator such as Unix Makefiles or Ninja. Configuration errors, build errors, duplicate test names and an empty test inventory stop the command.
-- A test with an unmapped executable, a script wrapper, explicit test dependencies or required fixtures triggers full selection. CTest still applies its own test settings.
+- A test with an unmapped executable, a script wrapper, an unresolved test dependency or required fixtures triggers full selection. CTest still applies its own test settings.
 - The graph covers sources and headers listed on targets. It cannot see every compiler include, runtime file or dynamically loaded library. An unlisted header normally triggers full selection. A partially declared dependency can still lead to missed tests. Compare with full runs before using selection as a CI gate.
 
 ## Run the C++ selector by itself
