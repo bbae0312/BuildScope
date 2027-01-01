@@ -1,4 +1,5 @@
 """End-to-end checks against real CMake metadata, Git changes and CTest runs."""
+import json
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,21 @@ class CMakeTests(unittest.TestCase):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                  "-c", "commit.gpgsign=false", "commit", "-qm", "shop baseline")
 
+
+    def test_shard_plan_keeps_prerequisites_in_one_job(self):
+        with (self.source / "CMakeLists.txt").open("a") as file:
+            file.write("\nset_tests_properties(checkout PROPERTIES DEPENDS prices)\n")
+        timings = self.source.parent / "costs.json"
+        timings.write_text('{"prices": 9, "checkout": 4, "postage": 10}')
+        plan = self.source.parent / "plan.json"
+        args = ["--shards", "2", "--durations", timings, "--shard-plan", plan]
+        self.select("src/pricing.cpp", "src/shipping.cpp", *args)
+        jobs = json.loads(plan.read_text())["shards"]
+        self.assertEqual([j["tests"] for j in jobs], [["checkout", "prices"], ["postage"]])
+        self.assertEqual([j["estimated_ms"] for j in jobs], [13, 10])
+        self.snapshot()
+        self.select("--base", "HEAD", *args)
+        self.assertFalse(any(j["tests"] for j in json.loads(plan.read_text())["shards"]))
 
     def test_unlisted_header_dependency(self):
         header = self.source / "src/hidden.hpp"

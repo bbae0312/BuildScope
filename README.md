@@ -48,6 +48,31 @@ breadth-first search visits the entire connected group, including indirect
 prerequisites. The printed path explains inclusion. CTest handles execution
 order. A shared prerequisite can grow the selected group.
 
+## Plan parallel CI jobs
+
+After building BuildScope, run the following from the repository root.
+
+```sh
+echo '{"checkout": 8, "prices": 5, "postage": 7}' > build/durations.json
+python3 tools/select_tests.py -S examples/shop -B build/shop src/pricing.cpp src/shipping.cpp --shard-plan build/jobs.json --shards 2 --durations build/durations.json
+cat build/jobs.json
+python3 tests/test_shards.py
+```
+
+The planner treats each connected prerequisite group as one job. It places
+the longest estimated job on the least loaded worker first. Ties use sorted
+test names and then worker index. This greedy heuristic gives reproducible
+assignments without guaranteeing the shortest schedule. Optional durations
+are positive integer milliseconds. Unmeasured tests cost 1 ms by default.
+
+Pick a zero-based worker from `shards` (2 by default, 1 to 256 supported).
+Skip empty lists. In an isolated build per worker, write its `tests` one per
+line to a file and pass that file to CTest 3.29+ with `--tests-from-file`.
+CTest orders prerequisites. Fixture, serial, resource and unresolved dependency
+constraints put everything on the first worker and set `fallback`.
+The estimates exclude setup and parallelism within a worker. The plan only
+describes assignment. Adding `--run` still runs the selection locally once.
+
 ## Use a Git change
 
 ```sh

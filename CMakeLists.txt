@@ -18,6 +18,9 @@ if(BUILD_TESTING)
     add_test(NAME compiler_dependencies
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_compiler_deps.py")
+    add_test(NAME shard_planning
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shards.py")
     add_test(NAME selection_benchmark
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark.py"
